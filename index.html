@@ -39,6 +39,14 @@
 
       <section class="controls" aria-label="Session controls">
         <div class="control-grid">
+          <label class="toggle">
+            <span class="toggle-text">Bass guitar</span>
+            <span class="toggle-row">
+              <input type="checkbox" id="bassMode" checked />
+              <span class="toggle-hint" id="bassModeHint">on — bass range, written as in bass books</span>
+            </span>
+          </label>
+
           <label>
             Clef
             <select id="clef">
@@ -73,6 +81,22 @@
             </span>
           </label>
 
+          <label>
+            Next note
+            <select id="scheduler">
+              <option value="random" selected>Random</option>
+              <option value="weakest">Weakest first</option>
+            </select>
+          </label>
+
+          <label class="toggle">
+            <span class="toggle-text">Start with test</span>
+            <span class="toggle-row">
+              <input type="checkbox" id="startTest" checked />
+              <span class="toggle-hint">every note once, then practice</span>
+            </span>
+          </label>
+
           <label class="device">
             Input device
             <select id="device">
@@ -91,6 +115,19 @@
           </button>
           <button type="button" id="startStop" class="primary">Start</button>
         </div>
+
+        <details class="log-panel" id="logPanel">
+          <summary>Progress &amp; log</summary>
+          <div class="log-actions">
+            <button type="button" id="exportLog" class="ghost">Export log</button>
+            <label class="ghost file-btn">Import log<input type="file" id="importLog" accept="application/json" hidden /></label>
+            <span class="log-count" id="logCount"></span>
+          </div>
+          <h3>Start-of-session test</h3>
+          <table class="stats" id="testTable"></table>
+          <h3>Per note (weakest first)</h3>
+          <table class="stats" id="noteTable"></table>
+        </details>
 
         <p class="hint">
           Use <strong>localhost</strong> or HTTPS. Pick <strong>HX Stomp</strong> (or your interface) as input.
