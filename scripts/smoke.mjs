@@ -89,3 +89,31 @@ assert(bassPosition(33) === 'A string, open', 'A1 = open A')
 assert(bassPosition(55) === 'G string, fret 12', 'G3 = G string fret 12')
 assert(bassPosition(67) === 'G string, fret 24', 'G4 = G string fret 24')
 console.log('bass positions ok')
+
+// --- tutor: ladder, unlocks, daily target, picks ---
+const { LADDER, tutorState, pickTutor, START_NOTES } = await import('../src/tutor.js')
+assert(LADDER.slice(0, 4).join() === '28,29,31,33', 'ladder starts E F G A on the E/A strings')
+assert(new Set(LADDER).size === LADDER.length && LADDER.length === 28, 'ladder covers E1–G3 once')
+const T0 = new Date(2026, 10, 20, 18, 0).getTime()
+let t = T0
+const row = (target, correct, rt = 900, extra = {}) => ({ ts: (t += 2000), target, correct, rt_ms: rt, timed_out: false, ...extra })
+let s0 = tutorState([], { now: T0 })
+assert(s0.notes.length === START_NOTES && s0.newNote === 31, 'fresh start: 3 notes, G1 is new')
+const good = []
+for (let i = 0; i < 10; i++) for (const m of [28, 29, 31]) good.push(row(m, true))
+let s1 = tutorState(good, { now: t })
+assert(s1.notes.length === 4 && s1.newNote === 33, 'first three known → A1 unlocked')
+const slow = [...good, ...Array.from({ length: 15 }, () => row(28, false))]
+let s2 = tutorState(slow, { now: t })
+assert(s2.notes.length === 4, 'a bad run later does not lock A1 again')
+const silent = [...good, ...Array.from({ length: 10 }, () => row(33, false, 8000, { timed_out: true, heard_sound: false }))]
+assert(tutorState(silent, { now: t }).status[33].n === 0, 'silent timeouts are not counted')
+const fiveMin = Array.from({ length: 40 }, () => row(28, true, 8000))
+let s3 = tutorState(fiveMin, { now: t, dailyMinutes: 5 })
+assert(s3.todayDone && s3.streak === 1, '5 capped minutes today → done, streak 1')
+assert(!tutorState(fiveMin, { now: t, dailyMinutes: 10 }).todayDone, 'quota is a parameter')
+let newCount = 0
+for (let i = 0; i < 2000; i++) if (pickTutor(s1, 28, good).midi === 33) newCount++
+assert(newCount > 650 && newCount < 950, `new note ≈40% of picks (${newCount}/2000)`)
+assert(pickTutor(s1, 33, good).midi !== 33, 'no immediate repeat of the new note')
+console.log('tutor ok', { afterGood: s1.notes.length, newShare: newCount / 2000 })

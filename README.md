@@ -35,6 +35,24 @@ If you copied this folder from the Cursor Agent Store instead of cloning, use th
 4. Hold ~¼ second — green flash = correct, red = miss; next note appears.
 5. Watch **score / streak** and the **detected** readout if something feels off (wrong device, exclusive audio, too quiet).
 
+### Tutor mode (default)
+
+Open the page and press **Start**: the tutor picks the notes, so there is nothing to set.
+
+- **Note ladder**: naturals from the open E upward (E F G on the E string, then the A string …) up to G3,
+  then the sharps and flats. You start with three notes; the next one unlocks when every unlocked note is
+  known: over its last 15 tries at least 10 tries, 90 % right and a median right-answer time of 1.5 s or less.
+  A new note is shown with its name and string/fret for its first three appearances and comes up about 40 %
+  of the time until you know it; the rest is "weakest first". Unlocks are worked out from the whole log, so a
+  bad day never locks a note again.
+- **Daily target**: *Minutes a day* (default 5) of actual answering time. When it is reached the page says
+  today is done; you can keep going. The bar shows today's time, the notes and the day streak.
+- Timeouts where the app heard no sound at all do not count against a note (that is a level problem: run the
+  sound check).
+- Everything is worked out from the attempt log, so the log backup covers the tutor's progress too.
+
+**Free practice** (Mode menu) brings back the range, sharps/flats, next-note and start-test settings.
+
 ### Sound check (before practising)
 
 **Sound check** opens a panel that listens without scoring or logging anything:
@@ -54,7 +72,8 @@ On desktop Chrome/Edge, **Progress & log → Keep a copy in a file…** picks a 
 after every attempt. After a restart Chrome asks once more for access: click **Reconnect log file**. If the
 browser's copy was cleared, reconnecting restores it from the file. On a phone, use **Export log** now and then.
 
-`npm run check:sound` runs the sound check headless on synthetic plucks (loud and too quiet).
+`npm run check:sound` runs the sound check headless on synthetic plucks (loud and too quiet);
+`npm run check:tutor` seeds a log and checks unlocks, the daily target and the first tutor note.
 
 ### Controls
 

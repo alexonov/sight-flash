@@ -25,8 +25,9 @@ import {
   setMirrorStatusListener,
 } from './log.js'
 import { perNote, testBySession } from './stats.js'
+import { tutorState, pickTutor } from './tutor.js'
 
-const APP_VERSION = '0.3.0'
+const APP_VERSION = '0.4.0'
 const TIMEOUT_MS = 8000
 const ONSET_RATIO = 2 // a new pluck is at least twice the level of the decaying old note
 const ONSET_MIN_RMS = 0.02
@@ -84,6 +85,13 @@ const els = {
   mirrorPick: document.getElementById('mirrorPick'),
   mirrorReconnect: document.getElementById('mirrorReconnect'),
   storageStatus: document.getElementById('storageStatus'),
+  app: document.getElementById('app'),
+  mode: document.getElementById('mode'),
+  dailyMinutes: document.getElementById('dailyMinutes'),
+  tutorMsg: document.getElementById('tutorMsg'),
+  tutorToday: document.getElementById('tutorToday'),
+  tutorNotes: document.getElementById('tutorNotes'),
+  tutorStreak: document.getElementById('tutorStreak'),
 }
 
 // Level meter scale: −60 dBFS (empty) … 0 dBFS (full)
@@ -120,6 +128,9 @@ const state = {
   peakHoldDb: -120,
   peakHoldAt: 0,
   check: { done: {}, heard: {}, idx: 0 },
+  heardSound: false,
+  tutor: null,
+  tutorDoneShown: false,
 }
 
 const gate = createSustainGate({ sustainMs: SUSTAIN_MS, centsTolerance: 55 })
@@ -136,6 +147,8 @@ function loadPrefs() {
     if (p.scheduler === 'random' || p.scheduler === 'weakest') els.scheduler.value = p.scheduler
     if (typeof p.startTest === 'boolean') els.startTest.checked = p.startTest
     if (typeof p.bassMode === 'boolean') els.bassMode.checked = p.bassMode
+    if (p.mode === 'tutor' || p.mode === 'free') els.mode.value = p.mode
+    if (Number(p.dailyMinutes) >= 1) els.dailyMinutes.value = String(Math.round(p.dailyMinutes))
   } catch {
     /* ignore corrupt prefs */
   }
@@ -152,6 +165,8 @@ function savePrefs() {
         scheduler: els.scheduler.value,
         bassMode: els.bassMode.checked,
         startTest: els.startTest.checked,
+        mode: els.mode.value,
+        dailyMinutes: Number(els.dailyMinutes.value) || 5,
       }),
     )
   } catch {
@@ -234,7 +249,12 @@ function setFlash(kind) {
 }
 
 function nextNote() {
-  if (state.testQueue.length) {
+  if (isTutor()) {
+    state.phase = 'practice'
+    const pick = pickTutor(state.tutor, state.targetMidi, state.attempts)
+    state.targetMidi = pick.midi
+    state.targetProb = pick.prob
+  } else if (state.testQueue.length) {
     // Start-of-session test: every note once, random order. Chance = 1 / notes left.
     state.phase = 'test'
     state.targetProb = 1 / state.testQueue.length
@@ -249,6 +269,7 @@ function nextNote() {
   state.shownAt = performance.now()
   state.freshSound = false
   state.minRms = Infinity
+  state.heardSound = false
   window.clearTimeout(state.timeoutId)
   state.timeoutId = window.setTimeout(() => {
     if (state.running && state.judging) judge(false, { timedOut: true })
@@ -256,7 +277,10 @@ function nextNote() {
   gate.reset()
   midiOut.noteOff()
   renderStaff(els.staff, { midi: writtenMidi(state.targetMidi), clef: els.clef.value })
-  if (els.showNames.value === 'always') {
+  const introducing = isTutor() && state.targetMidi === state.tutor.newNote && state.tutor.status[state.targetMidi].n < 3
+  if (introducing) {
+    showNoteName(`${noteLabel(state.targetMidi)} · ${bassPosition(state.targetMidi)}`)
+  } else if (els.showNames.value === 'always') {
     showNoteName(noteLabel(state.targetMidi))
   } else {
     hideNoteNameUntilAttempt()
@@ -365,7 +389,7 @@ function closeAudio() {
   showLevel(null)
 }
 
-const sessionInputs = () => [els.clef, els.rangeMin, els.rangeMax, els.device, els.accidentals, els.startTest, els.bassMode]
+const sessionInputs = () => [els.clef, els.rangeMin, els.rangeMax, els.device, els.accidentals, els.startTest, els.bassMode, els.mode]
 
 async function startSession() {
   if (state.running) return
@@ -376,9 +400,20 @@ async function startSession() {
 
   state.running = true
   state.sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const { min, max } = currentRange()
-  state.pool = notePool(min, max, els.accidentals.checked)
-  state.testQueue = els.startTest.checked ? shuffled(state.pool) : []
+  if (isTutor()) {
+    if (!els.bassMode.checked) {
+      els.bassMode.checked = true
+      fillRangeSelects()
+    }
+    refreshTutor()
+    state.pool = state.tutor.notes
+    state.testQueue = []
+    state.tutorDoneShown = state.tutor.todayDone
+  } else {
+    const { min, max } = currentRange()
+    state.pool = notePool(min, max, els.accidentals.checked)
+    state.testQueue = els.startTest.checked ? shuffled(state.pool) : []
+  }
   state.targetMidi = null
   resetScoreboard()
   els.startStop.textContent = 'Stop'
@@ -420,6 +455,7 @@ function loop() {
   const result = detectPitchYin(floatBuf, state.audioCtx.sampleRate, 38, 500)
 
   if (result) {
+    state.heardSound = true
     // A new pluck = level jumps well above the quietest level since the note appeared.
     state.minRms = Math.min(state.minRms, result.rms)
     if (result.rms > Math.max(ONSET_MIN_RMS, ONSET_RATIO * state.minRms)) state.freshSound = true
@@ -613,6 +649,7 @@ async function refreshAttemptsAfterRestore(res) {
   if (res.added) {
     state.attempts = await allAttempts()
     renderStats()
+    if (isTutor()) refreshTutor()
   }
   showMirror(res)
 }
@@ -664,7 +701,7 @@ function logAttempt({ ok, played, cents, timedOut }) {
     ts: Date.now(),
     session_id: state.sessionId,
     phase: state.phase,
-    scheduler: state.phase === 'test' ? 'test' : els.scheduler.value,
+    scheduler: state.phase === 'test' ? 'test' : isTutor() ? 'tutor' : els.scheduler.value,
     target: state.targetMidi,
     prob: state.targetProb,
     pool: state.pool,
@@ -675,12 +712,79 @@ function logAttempt({ ok, played, cents, timedOut }) {
     rt_ms: Math.round(performance.now() - state.shownAt),
     clef: els.clef.value,
     notation: els.bassMode.checked ? 'bass-guitar-octave-up' : 'concert',
+    mode: els.mode.value,
+    heard_sound: state.heardSound,
     app_version: APP_VERSION,
   }
   state.attempts.push(row)
   addAttempt(row).catch((e) => console.warn('log write failed', e))
   renderStats()
+  afterTutorAttempt()
 }
+
+/* ---------- tutor ---------- */
+
+const isTutor = () => els.mode.value === 'tutor'
+const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
+
+function refreshTutor() {
+  state.tutor = tutorState(state.attempts, { dailyMinutes: Number(els.dailyMinutes.value) || 5 })
+  const t = state.tutor
+  els.tutorToday.textContent = `${clock(Math.min(t.todayMs, t.targetMs))} / ${clock(t.targetMs)}${t.todayDone ? ' ✓' : ''}`
+  const known = t.notes.filter((m) => m !== t.newNote).map(noteLabel)
+  els.tutorNotes.textContent =
+    (known.length ? known.join(' ') : '') + (t.newNote != null ? `${known.length ? ' + ' : ''}new: ${noteLabel(t.newNote)}` : '')
+  els.tutorStreak.textContent = String(t.streak)
+  return t
+}
+
+function tutorMessage(text, kind = 'info') {
+  els.tutorMsg.textContent = text
+  els.tutorMsg.dataset.kind = kind
+  els.tutorMsg.hidden = !text
+}
+
+function afterTutorAttempt() {
+  if (!isTutor() || !state.tutor) return
+  const before = state.tutor.notes.length
+  const t = refreshTutor()
+  state.pool = t.notes
+  if (t.notes.length > before) {
+    const m = t.notes[t.notes.length - 1]
+    tutorMessage(`New note: ${noteLabel(m)} (${bassPosition(m)}). It shows up more often until you know it.`)
+  } else if (t.complete && t.notes.length === before && !state.tutorCompleteShown) {
+    state.tutorCompleteShown = true
+    tutorMessage('Every note from the low E to G3 is known. Free practice opens the rest of the neck.', 'done')
+  }
+  if (t.todayDone && !state.tutorDoneShown) {
+    state.tutorDoneShown = true
+    tutorMessage(`Today's ${els.dailyMinutes.value} minutes are done. Nice. Stay as long as you like.`, 'done')
+  }
+}
+
+function applyMode() {
+  els.app.dataset.mode = els.mode.value
+  if (isTutor()) {
+    if (!els.bassMode.checked) {
+      els.bassMode.checked = true
+      fillRangeSelects()
+    }
+    refreshTutor()
+    if (state.tutor.todayDone) tutorMessage(`Today's ${els.dailyMinutes.value} minutes are done. Extra practice still counts.`, 'done')
+    else tutorMessage(state.attempts.length ? '' : 'Press Start and play the note you see. The tutor starts with three notes and adds one when you know them.')
+  } else {
+    tutorMessage('')
+  }
+}
+
+els.mode.addEventListener('change', () => {
+  savePrefs()
+  applyMode()
+})
+els.dailyMinutes.addEventListener('change', () => {
+  savePrefs()
+  applyMode()
+})
 
 const pct = (x) => `${Math.round(x * 100)}%`
 const secs = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(2)} s`)
@@ -801,10 +905,12 @@ loadPrefs()
 fillRangeSelects()
 renderStaff(els.staff, { midi: null, clef: 'bass' })
 listDevices().catch(() => {})
+applyMode()
 allAttempts()
   .then((rows) => {
     state.attempts = rows
     renderStats()
+    applyMode()
   })
   .catch((e) => console.warn('log read failed', e))
 requestPersistence().then(async (ok) => {
