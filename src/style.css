@@ -413,3 +413,125 @@ table.stats th:first-child,
 table.stats td:first-child {
   text-align: left;
 }
+
+/* ---------- level meter ---------- */
+.meter {
+  position: relative;
+  display: inline-block;
+  width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #2a3a31 0 30%, #2f5a40 30% 80%, #6b4a2a 80% 98%, #7a2e26 98%);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.meter.big {
+  width: 100%;
+  height: 18px;
+}
+.meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--paper-dim);
+  opacity: 0.85;
+  transition: width 60ms linear;
+}
+.meter-peak,
+.meter-gate {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  left: 0;
+}
+.meter-peak {
+  background: var(--brass-hot);
+}
+.meter-peak[data-clip='1'] {
+  background: var(--bad);
+  width: 4px;
+}
+.meter-gate {
+  background: var(--paper);
+  opacity: 0.6;
+}
+
+/* ---------- sound check ---------- */
+.check-panel {
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: var(--radius);
+  background: var(--ink-soft);
+  padding: 1rem;
+}
+.check-panel h2 {
+  margin: 0 0 0.75rem;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.3rem;
+}
+.check-panel h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+.check-sub {
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--mute);
+  margin-left: 0.5rem;
+}
+.check-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.check-db {
+  min-width: 6.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.check-verdict {
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+}
+.check-verdict[data-state='good'] {
+  color: var(--good);
+}
+.check-verdict[data-state='warn'] {
+  color: var(--brass-hot);
+}
+.check-verdict[data-state='bad'] {
+  color: var(--bad);
+}
+.check-readout {
+  margin: 0;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.check-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.5rem;
+}
+.check-note {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--paper-dim) 25%, transparent);
+  border-radius: var(--radius);
+}
+.check-note small {
+  color: var(--mute);
+}
+.check-note[data-state='now'] {
+  border-color: var(--brass-hot);
+}
+.check-note[data-state='ok'] {
+  border-color: var(--good);
+  background: color-mix(in srgb, var(--good) 18%, transparent);
+}
+.check-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}

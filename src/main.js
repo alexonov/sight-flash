@@ -8,14 +8,25 @@ import {
   midiToName,
   centsOff,
 } from './notes.js'
-import { detectPitchYin, createSustainGate } from './pitch.js'
+import { detectPitchYin, createSustainGate, frameLevel, RMS_GATE } from './pitch.js'
 import { renderStaff } from './staff.js'
 import { createMidiOut } from './midi-out.js'
 import { notePool, pickNext, shuffled } from './schedulers.js'
-import { addAttempt, allAttempts, exportAttempts, importAttempts } from './log.js'
+import {
+  addAttempt,
+  allAttempts,
+  exportAttempts,
+  importAttempts,
+  requestPersistence,
+  mirrorSupported,
+  chooseMirrorFile,
+  restoreMirror,
+  reconnectMirror,
+  setMirrorStatusListener,
+} from './log.js'
 import { perNote, testBySession } from './stats.js'
 
-const APP_VERSION = '0.2.0'
+const APP_VERSION = '0.3.0'
 const TIMEOUT_MS = 8000
 const ONSET_RATIO = 2 // a new pluck is at least twice the level of the decaying old note
 const ONSET_MIN_RMS = 0.02
@@ -56,7 +67,31 @@ const els = {
   logCount: document.getElementById('logCount'),
   testTable: document.getElementById('testTable'),
   noteTable: document.getElementById('noteTable'),
+  meterFill: document.getElementById('meterFill'),
+  meterPeak: document.getElementById('meterPeak'),
+  meterGate: document.getElementById('meterGate'),
+  soundCheck: document.getElementById('soundCheck'),
+  checkPanel: document.getElementById('checkPanel'),
+  checkFill: document.getElementById('checkFill'),
+  checkPeak: document.getElementById('checkPeak'),
+  checkGate: document.getElementById('checkGate'),
+  checkDb: document.getElementById('checkDb'),
+  checkVerdict: document.getElementById('checkVerdict'),
+  checkReadout: document.getElementById('checkReadout'),
+  checkNotes: document.getElementById('checkNotes'),
+  checkSkip: document.getElementById('checkSkip'),
+  checkRestart: document.getElementById('checkRestart'),
+  mirrorPick: document.getElementById('mirrorPick'),
+  mirrorReconnect: document.getElementById('mirrorReconnect'),
+  storageStatus: document.getElementById('storageStatus'),
 }
+
+// Level meter scale: −60 dBFS (empty) … 0 dBFS (full)
+const METER_FLOOR_DB = -60
+const GATE_DB = 20 * Math.log10(RMS_GATE)
+const meterPct = (db) => `${Math.max(0, Math.min(100, ((db - METER_FLOOR_DB) / -METER_FLOOR_DB) * 100))}%`
+// Sound check walk: open strings, the low notes on the E string, then the 12th frets (sounding MIDI)
+const CHECK_NOTES = [28, 33, 38, 43, 29, 31, 40, 45, 50, 55]
 
 const state = {
   running: false,
@@ -81,6 +116,10 @@ const state = {
   prevPlayed: null,
   freshSound: true,
   minRms: Infinity,
+  mode: 'idle', // 'idle' | 'practice' | 'check'
+  peakHoldDb: -120,
+  peakHoldAt: 0,
+  check: { done: {}, heard: {}, idx: 0 },
 }
 
 const gate = createSustainGate({ sustainMs: SUSTAIN_MS, centsTolerance: 55 })
@@ -272,8 +311,7 @@ async function listDevices() {
   }
 }
 
-async function startSession() {
-  if (state.running) return
+async function openAudio() {
   const constraints = {
     audio: {
       echoCancellation: false,
@@ -291,7 +329,7 @@ async function startSession() {
     alert(
       `Could not open audio input.\n\n${err.message}\n\nTips:\n• Allow microphone permission\n• Use localhost or HTTPS\n• Close Bitwig / HX Edit exclusive access\n• Pick HX Stomp in the device list`,
     )
-    return
+    return false
   }
 
   state.audioCtx = new AudioContext()
@@ -301,29 +339,10 @@ async function startSession() {
   state.analyser.fftSize = BUFFER_SIZE
   state.source.connect(state.analyser)
   // No destination connect — silent monitoring
-
-  state.running = true
-  state.sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const { min, max } = currentRange()
-  state.pool = notePool(min, max, els.accidentals.checked)
-  state.testQueue = els.startTest.checked ? shuffled(state.pool) : []
-  state.targetMidi = null
-  resetScoreboard()
-  els.startStop.textContent = 'Stop'
-  els.startStop.classList.add('stop')
-  ;[els.clef, els.rangeMin, els.rangeMax, els.device, els.accidentals, els.startTest, els.bassMode].forEach((el) => {
-    el.disabled = true
-  })
-
-  nextNote()
-  loop()
+  return true
 }
 
-function stopSession() {
-  state.running = false
-  state.judging = false
-  state.testQueue = []
-  window.clearTimeout(state.timeoutId)
+function closeAudio() {
   cancelAnimationFrame(state.raf)
   midiOut.noteOff()
   if (state.source) {
@@ -343,12 +362,49 @@ function stopSession() {
   state.audioCtx = null
   state.analyser = null
   state.source = null
+  showLevel(null)
+}
+
+const sessionInputs = () => [els.clef, els.rangeMin, els.rangeMax, els.device, els.accidentals, els.startTest, els.bassMode]
+
+async function startSession() {
+  if (state.running) return
+  if (state.mode === 'check') stopCheck()
+  if (!(await openAudio())) return
+  state.mode = 'practice'
+  els.soundCheck.disabled = true
+
+  state.running = true
+  state.sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  const { min, max } = currentRange()
+  state.pool = notePool(min, max, els.accidentals.checked)
+  state.testQueue = els.startTest.checked ? shuffled(state.pool) : []
+  state.targetMidi = null
+  resetScoreboard()
+  els.startStop.textContent = 'Stop'
+  els.startStop.classList.add('stop')
+  sessionInputs().forEach((el) => {
+    el.disabled = true
+  })
+
+  nextNote()
+  loop()
+}
+
+function stopSession() {
+  state.running = false
+  state.judging = false
+  state.testQueue = []
+  window.clearTimeout(state.timeoutId)
+  closeAudio()
+  state.mode = 'idle'
+  els.soundCheck.disabled = false
   els.startStop.textContent = 'Start'
   els.startStop.classList.remove('stop')
   els.listenState.textContent = 'idle'
   els.listenState.dataset.state = 'idle'
   els.detectedPitch.textContent = 'detected: —'
-  ;[els.clef, els.rangeMin, els.rangeMax, els.device, els.accidentals, els.startTest, els.bassMode].forEach((el) => {
+  sessionInputs().forEach((el) => {
     el.disabled = false
   })
   els.clef.disabled = els.bassMode.checked
@@ -359,6 +415,8 @@ function stopSession() {
 function loop() {
   if (!state.running || !state.analyser) return
   state.analyser.getFloatTimeDomainData(floatBuf)
+  const level = frameLevel(floatBuf)
+  showLevel(level)
   const result = detectPitchYin(floatBuf, state.audioCtx.sampleRate, 38, 500)
 
   if (result) {
@@ -366,7 +424,7 @@ function loop() {
     state.minRms = Math.min(state.minRms, result.rms)
     if (result.rms > Math.max(ONSET_MIN_RMS, ONSET_RATIO * state.minRms)) state.freshSound = true
     const gated = gate.push(result.freq)
-    const name = gated ? midiToName(gated.midi) : '—'
+    const name = gated ? noteLabel(gated.midi) : '—'
     const hz = result.freq.toFixed(1)
     els.detectedPitch.textContent = `detected: ${name} (${hz} Hz)`
     if (gated?.stable) {
@@ -389,6 +447,192 @@ function loop() {
 
   state.raf = requestAnimationFrame(loop)
 }
+
+/** Update the small meter (and the big one in sound check). null = clear. */
+function showLevel(level) {
+  const now = performance.now()
+  const rmsDb = level ? level.rmsDb : -120
+  const peakDb = level ? level.peakDb : -120
+  if (peakDb >= state.peakHoldDb || now - state.peakHoldAt > 1200) {
+    state.peakHoldDb = peakDb
+    state.peakHoldAt = now
+  }
+  const clip = state.peakHoldDb > -1
+  for (const [fill, peak, gate] of [
+    [els.meterFill, els.meterPeak, els.meterGate],
+    [els.checkFill, els.checkPeak, els.checkGate],
+  ]) {
+    fill.style.width = meterPct(rmsDb)
+    peak.style.left = meterPct(state.peakHoldDb)
+    peak.dataset.clip = clip ? '1' : ''
+    gate.style.left = meterPct(GATE_DB)
+  }
+  els.checkDb.textContent = level ? `peak ${Math.max(-99, Math.round(state.peakHoldDb))} dB` : '— dB'
+}
+
+/* ---------- sound check: level + detection test, never logged ---------- */
+
+async function startCheck() {
+  if (state.running || state.mode === 'check') return
+  if (!(await openAudio())) return
+  state.mode = 'check'
+  state.check = { done: {}, heard: {}, idx: 0 }
+  gate.reset()
+  els.checkPanel.hidden = false
+  els.soundCheck.textContent = 'End sound check'
+  els.soundCheck.classList.add('on')
+  els.startStop.disabled = true
+  els.device.disabled = true
+  renderCheckNotes()
+  checkLoop()
+}
+
+function stopCheck() {
+  if (state.mode !== 'check') return
+  closeAudio()
+  state.mode = 'idle'
+  els.checkPanel.hidden = true
+  els.soundCheck.textContent = 'Sound check'
+  els.soundCheck.classList.remove('on')
+  els.startStop.disabled = false
+  els.device.disabled = false
+}
+
+function checkTarget() {
+  const c = state.check
+  while (c.idx < CHECK_NOTES.length && c.done[CHECK_NOTES[c.idx]]) c.idx += 1
+  return c.idx < CHECK_NOTES.length ? CHECK_NOTES[c.idx] : null
+}
+
+function renderCheckNotes() {
+  const target = checkTarget()
+  els.checkNotes.innerHTML = CHECK_NOTES.map((m) => {
+    const st = state.check.done[m] ? 'ok' : m === target ? 'now' : ''
+    const heard = state.check.heard[m]
+    const note = heard != null && !state.check.done[m] ? `<small>heard ${noteLabel(heard)}${octaveHint(heard, m)}</small>` : ''
+    return `<span class="check-note" data-state="${st}"><b>${noteLabel(m)}</b><small>${bassPosition(m)}</small>${note}</span>`
+  }).join('')
+  if (target == null) setVerdict('good', 'All notes heard. Detection works with this sound; you can start practising.')
+}
+
+function octaveHint(heard, target) {
+  const d = heard - target
+  if (d === 12) return ' (an octave high)'
+  if (d === -12) return ' (an octave low)'
+  if (d === 19 || d === 7) return ' (a harmonic)'
+  return ''
+}
+
+function setVerdict(stateName, text) {
+  els.checkVerdict.dataset.state = stateName
+  els.checkVerdict.textContent = text
+}
+
+function checkLoop() {
+  if (state.mode !== 'check' || !state.analyser) return
+  state.analyser.getFloatTimeDomainData(floatBuf)
+  const level = frameLevel(floatBuf)
+  showLevel(level)
+  const diag = {}
+  const result = detectPitchYin(floatBuf, state.audioCtx.sampleRate, 38, 500, diag)
+  const gated = gate.push(result ? result.freq : null)
+  const clarity = diag.clarity != null ? `${Math.round(diag.clarity * 100)}%` : '—'
+  const target = checkTarget()
+
+  if (state.peakHoldDb < -55) {
+    setVerdict('bad', 'No signal. Check the input device above and that the bass is plugged in and turned up.')
+  } else if (state.peakHoldDb > -1) {
+    setVerdict('bad', 'Clipping. Turn the level down (HX output or bass volume).')
+  } else if (!result && diag.reason === 'quiet' && level.peakDb > -50) {
+    setVerdict('warn', 'Too quiet for the detector: the bar stays under the line. Turn the level up.')
+  } else if (!result && diag.reason === 'unclear' && level.rms >= RMS_GATE) {
+    setVerdict('warn', `Level is fine, but no clear pitch (clarity ${clarity}; needs 88%). Try the neck pickup, less treble, or pluck over the neck.`)
+  } else if (gated?.stable) {
+    const done = target == null ? 'All notes heard. ' : ''
+    setVerdict('good', `${done}Hearing ${noteLabel(gated.midi)} clearly.`)
+  }
+  els.checkReadout.textContent = result
+    ? `heard: ${noteLabel(Math.round(69 + 12 * Math.log2(result.freq / 440)))} (${result.freq.toFixed(1)} Hz) · clarity: ${clarity}`
+    : `heard: — · clarity: ${clarity}`
+
+  if (gated?.stable && target != null) {
+    if (gated.midi === target) {
+      state.check.done[target] = true
+      gate.reset()
+      renderCheckNotes()
+    } else if (state.check.heard[target] !== gated.midi) {
+      state.check.heard[target] = gated.midi
+      renderCheckNotes()
+    }
+  }
+  state.raf = requestAnimationFrame(checkLoop)
+}
+
+els.soundCheck.addEventListener('click', () => {
+  if (state.mode === 'check') stopCheck()
+  else startCheck()
+})
+els.checkSkip.addEventListener('click', () => {
+  const t = checkTarget()
+  if (t == null) return
+  state.check.idx = CHECK_NOTES.indexOf(t) + 1 // stays unticked; comes back on "Start over"
+  renderCheckNotes()
+})
+els.checkRestart.addEventListener('click', () => {
+  state.check = { done: {}, heard: {}, idx: 0 }
+  setVerdict('idle', 'Play any note.')
+  renderCheckNotes()
+})
+
+/* ---------- storage status ---------- */
+
+let pendingHandle = null
+
+function showMirror(res) {
+  els.mirrorPick.hidden = !mirrorSupported()
+  els.mirrorReconnect.hidden = res.state !== 'needs-permission'
+  if (res.state === 'needs-permission') pendingHandle = res.handle
+  const parts = [state.persistent ? 'browser storage: kept' : 'browser storage: may be cleared by the browser']
+  if (res.state === 'ok') {
+    parts.push(`file copy: ${res.name}${res.rows != null ? ` (${res.rows} attempts)` : ''}`)
+    if (res.added) parts.push(`restored ${res.added} attempts from the file`)
+    els.mirrorPick.textContent = 'Change file…'
+  } else if (res.state === 'needs-permission') {
+    parts.push(`file copy: ${res.name}, paused — click Reconnect`)
+  } else if (res.state === 'error') {
+    parts.push(`file copy failed: ${res.message}`)
+  } else if (mirrorSupported()) {
+    parts.push('no file copy yet')
+  } else {
+    parts.push('use Export now and then as a backup')
+  }
+  els.storageStatus.textContent = parts.join(' · ')
+}
+
+async function refreshAttemptsAfterRestore(res) {
+  if (res.added) {
+    state.attempts = await allAttempts()
+    renderStats()
+  }
+  showMirror(res)
+}
+
+els.mirrorPick.addEventListener('click', async () => {
+  try {
+    await refreshAttemptsAfterRestore(await chooseMirrorFile())
+  } catch (e) {
+    if (e.name !== 'AbortError') showMirror({ state: 'error', message: e.message })
+  }
+})
+els.mirrorReconnect.addEventListener('click', async () => {
+  if (!pendingHandle) return
+  try {
+    await refreshAttemptsAfterRestore(await reconnectMirror(pendingHandle))
+  } catch (e) {
+    showMirror({ state: 'error', message: e.message })
+  }
+})
+setMirrorStatusListener((res) => showMirror(res))
 
 function judge(ok, { played = null, cents = null, timedOut = false } = {}) {
   state.judging = false
@@ -563,3 +807,11 @@ allAttempts()
     renderStats()
   })
   .catch((e) => console.warn('log read failed', e))
+requestPersistence().then(async (ok) => {
+  state.persistent = ok
+  try {
+    await refreshAttemptsAfterRestore(await restoreMirror())
+  } catch (e) {
+    showMirror({ state: 'error', message: e.message })
+  }
+})

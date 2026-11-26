@@ -28,6 +28,10 @@
         <div class="status-row">
           <span class="pill" id="listenState">idle</span>
           <span class="detected" id="detectedPitch">detected: —</span>
+          <span class="meter" id="meter" title="Input level. The line marks the quietest level the note detector hears.">
+            <span class="meter-fill" id="meterFill"></span><span class="meter-peak" id="meterPeak"></span
+            ><span class="meter-gate" id="meterGate"></span>
+          </span>
         </div>
 
         <div class="scoreboard">
@@ -36,6 +40,30 @@
           <div><span class="label">tried</span><strong id="tried">0</strong></div>
         </div>
       </main>
+
+      <section class="check-panel" id="checkPanel" hidden aria-label="Sound check">
+        <h2>Sound check <span class="check-sub">nothing here goes into your practice log</span></h2>
+        <div class="check-meter">
+          <span class="meter big" id="checkMeter">
+            <span class="meter-fill" id="checkFill"></span><span class="meter-peak" id="checkPeak"></span
+            ><span class="meter-gate" id="checkGate"></span>
+          </span>
+          <span class="check-db" id="checkDb">— dB</span>
+        </div>
+        <p class="check-verdict" id="checkVerdict" data-state="idle">Play any note.</p>
+        <p class="check-readout" id="checkReadout">heard: — · clarity: —</p>
+        <h3>Play each note until it turns green</h3>
+        <div class="check-notes" id="checkNotes"></div>
+        <div class="check-actions">
+          <button type="button" id="checkSkip" class="ghost">Skip this note</button>
+          <button type="button" id="checkRestart" class="ghost">Start over</button>
+        </div>
+        <p class="hint">
+          The bar should reach the green zone when you pluck, and never the red end. The line is where the detector
+          stops hearing you. Low clarity with a good level usually means a bright, harmonic-rich sound: try the
+          neck pickup or less treble on the HX.
+        </p>
+      </section>
 
       <section class="controls" aria-label="Session controls">
         <div class="control-grid">
@@ -113,6 +141,7 @@
           <button type="button" id="toggleMidi" class="ghost" title="Optional Web MIDI note-on/off of detected pitch">
             MIDI out: off
           </button>
+          <button type="button" id="soundCheck" class="ghost">Sound check</button>
           <button type="button" id="startStop" class="primary">Start</button>
         </div>
 
@@ -122,6 +151,11 @@
             <button type="button" id="exportLog" class="ghost">Export log</button>
             <label class="ghost file-btn">Import log<input type="file" id="importLog" accept="application/json" hidden /></label>
             <span class="log-count" id="logCount"></span>
+          </div>
+          <div class="log-actions">
+            <button type="button" id="mirrorPick" class="ghost" hidden>Keep a copy in a file…</button>
+            <button type="button" id="mirrorReconnect" class="ghost" hidden>Reconnect log file</button>
+            <span class="log-count" id="storageStatus"></span>
           </div>
           <h3>Start-of-session test</h3>
           <table class="stats" id="testTable"></table>
