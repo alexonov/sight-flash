@@ -35,6 +35,22 @@ export function buildNoteOptions(lo = 24, hi = 84) {
   return out
 }
 
+/**
+ * Bass guitar (4-string, standard tuning, 24 frets). MIDI numbers are the SOUNDING pitch.
+ * Bass music is written one octave higher than it sounds (open E sounds E1, written E2).
+ */
+export const BASS_GUITAR = { min: 28, max: 67, openStrings: [28, 33, 38, 43], names: ['E', 'A', 'D', 'G'] }
+
+/** Lowest-fret position for a sounding pitch on a 4-string bass, e.g. "A string, fret 2". */
+export function bassPosition(midi) {
+  const { openStrings, names } = BASS_GUITAR
+  for (let s = openStrings.length - 1; s >= 0; s--) {
+    const fret = midi - openStrings[s]
+    if (fret >= 0) return fret === 0 ? `${names[s]} string, open` : `${names[s]} string, fret ${fret}`
+  }
+  return 'below the low E'
+}
+
 /** Pitch classes without sharps/flats: C D E F G A B */
 const NATURAL_PC = new Set([0, 2, 4, 5, 7, 9, 11])
 

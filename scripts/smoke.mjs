@@ -52,3 +52,40 @@ for (let t = 0; t < 5; t++) {
 assert(stable, 'sustain gate should lock')
 
 console.log('smoke ok', { detectedHz: detected.freq.toFixed(2), name: midiToName(Math.round(freqToMidi(detected.freq))) })
+
+// --- schedulers: probabilities are valid and every candidate keeps a chance ---
+const { notePool, randomProbs, weakestProbs, pickNext, shuffled } = await import('../src/schedulers.js')
+const pool = notePool(28, 55, false)
+assert(pool.length === 17, `naturals E1–G3 = 17, got ${pool.length}`)
+for (const probs of [
+  randomProbs(pool, 28),
+  weakestProbs(pool, 28, [
+    { target: 29, correct: false, rt_ms: 8000 },
+    { target: 31, correct: true, rt_ms: 600 },
+  ]),
+]) {
+  const total = Object.values(probs).reduce((s, x) => s + x, 0)
+  assert(Math.abs(total - 1) < 1e-9, `probs sum to 1 (${total})`)
+  assert(!('28' in probs), 'previous note excluded')
+  assert(Object.values(probs).every((p) => p > 0), 'every candidate has a chance')
+}
+const wk = weakestProbs(pool, null, [
+  { target: 29, correct: false, rt_ms: 8000 },
+  { target: 29, correct: false, rt_ms: 8000 },
+  { target: 31, correct: true, rt_ms: 600 },
+  { target: 31, correct: true, rt_ms: 600 },
+])
+assert(wk[29] > wk[31], 'missed note is more likely than a fast correct one')
+const pick = pickNext('weakest', pool, null, [])
+assert(pool.includes(pick.midi) && pick.prob > 0, 'pickNext returns note + prob')
+assert(shuffled(pool).slice().sort((a, b) => a - b).join() === pool.join(), 'test covers every note once')
+console.log('schedulers ok', { weakestF1: wk[29].toFixed(3), weakestG1: wk[31].toFixed(3) })
+
+// --- bass guitar positions (sounding pitch) ---
+const { bassPosition } = await import('../src/notes.js')
+assert(bassPosition(28) === 'E string, open', 'E1 = open E')
+assert(bassPosition(31) === 'E string, fret 3', 'G1 = E string fret 3')
+assert(bassPosition(33) === 'A string, open', 'A1 = open A')
+assert(bassPosition(55) === 'G string, fret 12', 'G3 = G string fret 12')
+assert(bassPosition(67) === 'G string, fret 24', 'G4 = G string fret 24')
+console.log('bass positions ok')

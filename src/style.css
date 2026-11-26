@@ -365,3 +365,51 @@ button:active {
     transition: none;
   }
 }
+
+/* --- progress & log panel --- */
+.log-panel {
+  margin-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--paper-dim) 25%, transparent);
+  padding-top: 0.75rem;
+}
+.log-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.log-panel h3 {
+  font-size: 0.9rem;
+  margin: 1rem 0 0.4rem;
+  color: var(--paper-dim);
+}
+.log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+.file-btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.log-count {
+  color: var(--mute);
+  font-size: 0.85rem;
+}
+table.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+table.stats th,
+table.stats td {
+  text-align: right;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-dim) 15%, transparent);
+}
+table.stats th:first-child,
+table.stats td:first-child {
+  text-align: left;
+}

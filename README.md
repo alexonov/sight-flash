@@ -43,8 +43,12 @@ If you copied this folder from the Cursor Agent Store instead of cloning, use th
 | **Note names** | **Always show** the letter under the staff, or **Only after attempt** (hidden until correct/miss feedback). |
 | **Reset score** | Clears score / streak / tried (asks to confirm). Does not stop the session. |
 | **MIDI out** | Optional Web MIDI note-on/off of the detected pitch (Chrome). Off by default. |
+| **Bass guitar** | On (default): range lists only notes a 4-string bass can play (open E to 24th fret), each labelled with where to play it, e.g. "G2 · E string, fret 3"; notes are drawn an octave up, as bass books write them. Off: any range, concert pitch, treble clef allowed. |
+| **Next note** | **Random** or **Weakest first** (notes you miss or read slowly come up more often). |
+| **Start with test** | Each session opens with every note in the range once, in random order. This test is the progress measure: it is the same whichever next-note rule you use. |
+| **Progress & log** | Test results per session, your weakest notes, and **Export / Import log** (JSON) to move the log between devices. |
 
-Sharps/flats and note-name prefs are saved in `localStorage` (`sight-flash-prefs`).
+Prefs are saved in `localStorage` (`sight-flash-prefs`). Every attempt is logged in IndexedDB on this device: note, the chance it had of being picked, what was played, correct, time to answer (8 s = too slow).
 
 ## Scripts
 
