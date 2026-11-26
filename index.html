@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <div id="app" class="shell">
+    <div id="app" class="shell" data-mode="tutor">
       <header class="brand-bar">
         <p class="brand">Sight Flash</p>
         <p class="tagline">Play the note. Hear the score.</p>
@@ -32,6 +32,13 @@
             <span class="meter-fill" id="meterFill"></span><span class="meter-peak" id="meterPeak"></span
             ><span class="meter-gate" id="meterGate"></span>
           </span>
+        </div>
+
+        <p class="tutor-msg" id="tutorMsg" hidden></p>
+        <div class="tutor-bar tutor-only" id="tutorBar">
+          <span><span class="label">today</span><strong id="tutorToday">0:00 / 5:00</strong></span>
+          <span><span class="label">notes</span><strong id="tutorNotes">—</strong></span>
+          <span><span class="label">day streak</span><strong id="tutorStreak">0</strong></span>
         </div>
 
         <div class="scoreboard">
@@ -67,7 +74,20 @@
 
       <section class="controls" aria-label="Session controls">
         <div class="control-grid">
-          <label class="toggle">
+          <label>
+            Mode
+            <select id="mode">
+              <option value="tutor" selected>Tutor — it picks the notes</option>
+              <option value="free">Free practice — you pick</option>
+            </select>
+          </label>
+
+          <label class="tutor-only">
+            Minutes a day
+            <input type="number" id="dailyMinutes" min="1" max="120" step="1" value="5" />
+          </label>
+
+          <label class="toggle free-only">
             <span class="toggle-text">Bass guitar</span>
             <span class="toggle-row">
               <input type="checkbox" id="bassMode" checked />
@@ -75,7 +95,7 @@
             </span>
           </label>
 
-          <label>
+          <label class="free-only">
             Clef
             <select id="clef">
               <option value="bass" selected>Bass</option>
@@ -83,12 +103,12 @@
             </select>
           </label>
 
-          <label>
+          <label class="free-only">
             Range min
             <select id="rangeMin"></select>
           </label>
 
-          <label>
+          <label class="free-only">
             Range max
             <select id="rangeMax"></select>
           </label>
@@ -101,7 +121,7 @@
             </select>
           </label>
 
-          <label class="toggle">
+          <label class="toggle free-only">
             <span class="toggle-text">Sharps &amp; flats</span>
             <span class="toggle-row">
               <input type="checkbox" id="accidentals" checked />
@@ -109,7 +129,7 @@
             </span>
           </label>
 
-          <label>
+          <label class="free-only">
             Next note
             <select id="scheduler">
               <option value="random" selected>Random</option>
@@ -117,7 +137,7 @@
             </select>
           </label>
 
-          <label class="toggle">
+          <label class="toggle free-only">
             <span class="toggle-text">Start with test</span>
             <span class="toggle-row">
               <input type="checkbox" id="startTest" checked />
