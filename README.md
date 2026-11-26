@@ -35,6 +35,27 @@ If you copied this folder from the Cursor Agent Store instead of cloning, use th
 4. Hold ~¼ second — green flash = correct, red = miss; next note appears.
 5. Watch **score / streak** and the **detected** readout if something feels off (wrong device, exclusive audio, too quiet).
 
+### Sound check (before practising)
+
+**Sound check** opens a panel that listens without scoring or logging anything:
+
+- a level meter (bar = average level, tick = peak, line = the quietest level the detector hears);
+- a plain verdict: no signal, too quiet, clipping, level fine but no clear pitch, or the note it hears;
+- **clarity**: how clean the pitch looks to the detector (it needs 88%);
+- a list of notes to play (open strings, the low E-string notes, higher notes) that turn green once heard;
+  a wrong note shows what was heard instead, e.g. "an octave high".
+
+A small level meter also sits next to *detected* during practice.
+
+### Keeping the practice log safe
+
+The log lives in the browser (IndexedDB) and the app asks the browser to keep it (persistent storage).
+On desktop Chrome/Edge, **Progress & log → Keep a copy in a file…** picks a JSON file the app rewrites
+after every attempt. After a restart Chrome asks once more for access: click **Reconnect log file**. If the
+browser's copy was cleared, reconnecting restores it from the file. On a phone, use **Export log** now and then.
+
+`npm run check:sound` runs the sound check headless on synthetic plucks (loud and too quiet).
+
 ### Controls
 
 | Control | What it does |

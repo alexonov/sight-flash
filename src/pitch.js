@@ -4,8 +4,14 @@
  */
 
 const YIN_THRESHOLD = 0.12
+/** Frames quieter than this RMS are treated as silence (≈ −42 dBFS). */
+export const RMS_GATE = 0.008
 
-export function detectPitchYin(buffer, sampleRate, minHz = 40, maxHz = 500) {
+/**
+ * @param {object} [diag]  optional out-object: gets clarity (0–1, 1 = clean pitch) and a reason when null
+ *   ('unclear' = no clear repeating shape, 'range' = outside minHz–maxHz, 'quiet' = under the level gate)
+ */
+export function detectPitchYin(buffer, sampleRate, minHz = 40, maxHz = 500, diag = null) {
   const size = buffer.length
   if (size < 512) return null
 
@@ -35,14 +41,20 @@ export function detectPitchYin(buffer, sampleRate, minHz = 40, maxHz = 500) {
   }
 
   let tauEstimate = -1
+  let bestDip = 1
   for (let tau = minPeriod; tau < yinSize; tau++) {
+    if (yin[tau] < bestDip) bestDip = yin[tau]
     if (yin[tau] < YIN_THRESHOLD) {
       while (tau + 1 < yinSize && yin[tau + 1] < yin[tau]) tau++
       tauEstimate = tau
       break
     }
   }
-  if (tauEstimate < 0) return null
+  if (diag) diag.clarity = 1 - bestDip
+  if (tauEstimate < 0) {
+    if (diag) diag.reason = 'unclear'
+    return null
+  }
 
   // Parabolic interpolation
   const x0 = tauEstimate > 0 ? tauEstimate - 1 : tauEstimate
@@ -57,13 +69,19 @@ export function detectPitchYin(buffer, sampleRate, minHz = 40, maxHz = 500) {
   }
 
   const freq = sampleRate / betterTau
-  if (freq < minHz || freq > maxHz) return null
+  if (freq < minHz || freq > maxHz) {
+    if (diag) diag.reason = 'range'
+    return null
+  }
 
   // RMS gate — ignore silence / cable noise
   let energy = 0
   for (let i = 0; i < size; i++) energy += buffer[i] * buffer[i]
   const rms = Math.sqrt(energy / size)
-  if (rms < 0.008) return null
+  if (rms < RMS_GATE) {
+    if (diag) diag.reason = 'quiet'
+    return null
+  }
 
   return { freq, rms, confidence: 1 - yin[tauEstimate] }
 }
@@ -106,4 +124,19 @@ export function createSustainGate({ sustainMs = 220, centsTolerance = 45 } = {})
       return { midi, freq, stable: false, cents }
     },
   }
+}
+
+/** Level of one frame: RMS and peak, linear and in dBFS. */
+export function frameLevel(buffer) {
+  let energy = 0
+  let peak = 0
+  for (let i = 0; i < buffer.length; i++) {
+    const v = buffer[i]
+    energy += v * v
+    const a = v < 0 ? -v : v
+    if (a > peak) peak = a
+  }
+  const rms = Math.sqrt(energy / buffer.length)
+  const db = (x) => (x > 0 ? 20 * Math.log10(x) : -120)
+  return { rms, peak, rmsDb: db(rms), peakDb: db(peak) }
 }
