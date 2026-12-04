@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "vite build",
+    "build": "vite build --base=./",
     "preview": "vite preview --host 127.0.0.1 --port 5173",
     "smoke": "node scripts/smoke.mjs",
     "check:sound": "vite build && node scripts/check_sound.mjs",
